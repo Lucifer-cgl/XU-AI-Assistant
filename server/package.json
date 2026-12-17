@@ -1,0 +1,14 @@
+{
+  "name": "xu-assistant-local",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "XU 精读助手的本地服务：模型调度、密钥管理与后续课程 RAG 接口。",
+  "scripts": {
+    "start": "node src/index.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

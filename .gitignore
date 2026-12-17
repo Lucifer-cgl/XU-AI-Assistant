@@ -2,3 +2,10 @@ release/
 *.zip
 .DS_Store
 Thumbs.db
+
+# 本地服务的密钥与开发产物
+.env
+.env.*
+!.env.example
+server/node_modules/
+server/data/

@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>模型接口 · XU 精读助手</title>
+    <link rel="stylesheet" href="/settings.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="hero">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">墟</span>
+          <div>
+            <p class="eyebrow">XU READING ASSISTANT</p>
+            <h1>模型接口</h1>
+            <p class="lede">模型由你选择，密钥由你自己保存。</p>
+          </div>
+        </div>
+        <span id="service-state" class="service-state" data-state="checking">正在连接本地服务…</span>
+      </header>
+
+      <section class="security-note" aria-label="密钥安全说明">
+        <div>
+          <strong>密钥不会回显，也不会进入扩展或 Git。</strong>
+          <p>这里只负责把 Base URL、模型 id 和 API Key 保存到你的 Windows 用户目录，再由本地服务调用。页面不会显示已保存的 Key。</p>
+        </div>
+        <div class="config-path">
+          <span>配置文件位置</span>
+          <code id="data-path">读取中…</code>
+        </div>
+      </section>
+
+      <main>
+        <section class="panel" aria-labelledby="models-title">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">01 / PROVIDERS</p>
+              <h2 id="models-title">模型配置</h2>
+              <p>文本模型填写 Base URL 和 API Key，可以添加多个并在“任务分配”里切换；语音合成默认使用本机 Kokoro（默认 8092），不需要 API Key，停用后会尝试文本模型的音频接口。微动画使用代码模板和坐标图，不再接入视频模型。</p>
+            </div>
+          </div>
+          <div id="provider-list" class="provider-list" aria-live="polite">
+            <p class="loading">正在读取模型配置…</p>
+          </div>
+          <div class="provider-add-row">
+            <button id="add-text-provider" class="button" type="button">＋ 添加文本模型</button>
+            <span class="field-hint">可以同时保存多个文本模型；添加后在下方“任务分配”里切换当前使用的模型。</span>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="roles-title">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">02 / ROUTING</p>
+              <h2 id="roles-title">任务分配</h2>
+              <p>把问答、分镜、旁白等任务分配给对应类型的模型。</p>
+            </div>
+          </div>
+          <div id="role-list" class="role-list"></div>
+          <div class="role-actions">
+            <button id="save-roles" class="button primary" type="button">保存任务分配</button>
+            <span id="roles-result" class="inline-result" role="status" aria-live="polite"></span>
+          </div>
+        </section>
+
+        <section class="panel" id="workspace" aria-labelledby="workspace-title">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">03 / DATA DIRECTORY</p>
+              <h2 id="workspace-title">数据目录、记录与缓存</h2>
+              <p>每次提问都会在本地保存为多个文件：请求、检索片段、实际提示词、回答 Markdown、引用/用量元数据和耗时事件。后续微动画任务会单独写入 <code>jobs/</code>，不会混进问答记录。整个数据目录包含模型配置与 API Key、设置文件和 workspace；移动到新位置时这些内容会一起移动。</p>
+            </div>
+          </div>
+          <div class="workspace-location">
+            <label for="workspace-dir-input">本地数据目录（含 providers.local.json、settings.local.json 和 workspace）</label>
+            <div class="workspace-path-row">
+              <input id="workspace-dir-input" type="text" autocomplete="off" spellcheck="false" placeholder="例如 D:\XU-AI-Assistant" />
+              <button id="browse-workspace" class="button" type="button">浏览文件夹…</button>
+            </div>
+            <small>整个目录会一起移动：模型配置与 API Key、设置文件、workspace 记录、缓存和日志。可以填写绝对路径，也支持 %USERPROFILE%\... 和 ~。默认目录只保留一个很小的 location.json 定位文件，供下次启动找到新位置。</small>
+            <div class="workspace-location-actions">
+              <button id="save-workspace" class="button primary" type="button">移动整个数据目录</button>
+              <button id="reset-workspace" class="button" type="button">恢复默认</button>
+              <span id="workspace-result" class="inline-result" role="status" aria-live="polite"></span>
+            </div>
+          </div>
+          <div class="workspace-paths">
+            <div>
+              <span>当前工作区（在数据目录内）</span>
+              <code id="workspace-root">读取中…</code>
+            </div>
+            <div>
+              <span>问答会话</span>
+              <code id="workspace-sessions">读取中…</code>
+            </div>
+            <div>
+              <span>回答缓存</span>
+              <code id="workspace-cache">读取中…</code>
+            </div>
+            <div>
+              <span>请求日志</span>
+              <code id="workspace-logs">读取中…</code>
+            </div>
+          </div>
+          <h3 class="workspace-subtitle">最近问答记录</h3>
+          <ol id="workspace-recent" class="session-list"></ol>
+        </section>
+
+      </main>
+
+      <footer class="footer">
+        <span>XU 精读助手 · 本地服务</span>
+        <span>服务只监听本机回环地址；请勿把配置文件或密钥发给别人。</span>
+      </footer>
+    </div>
+
+    <dialog id="folder-dialog" class="folder-dialog" aria-labelledby="folder-dialog-title">
+      <div class="folder-dialog-head">
+        <div>
+          <p class="eyebrow">FOLDER PICKER</p>
+          <h2 id="folder-dialog-title">选择新的本地数据目录</h2>
+        </div>
+        <button id="close-folder-dialog" class="button" type="button">关闭</button>
+      </div>
+      <div class="folder-toolbar">
+        <button id="folder-up" class="button compact" type="button">上一级</button>
+        <input id="folder-current-path" type="text" readonly aria-label="当前浏览路径" />
+      </div>
+      <div id="folder-roots" class="folder-roots" aria-label="磁盘"></div>
+      <p id="folder-summary" class="folder-summary"></p>
+      <div id="folder-list" class="folder-list"></div>
+      <div class="folder-dialog-actions">
+        <span id="folder-selection" class="folder-selection"></span>
+        <div class="folder-dialog-buttons">
+          <button id="folder-cancel" class="button" type="button">取消</button>
+          <button id="folder-choose" class="button primary" type="button">选择此文件夹</button>
+        </div>
+      </div>
+    </dialog>
+
+    <template id="provider-template">
+      <article class="provider-card">
+        <div class="provider-head">
+          <div class="provider-title">
+            <span class="provider-kind" data-kind></span>
+            <h3 data-label></h3>
+            <p data-description></p>
+          </div>
+          <span class="provider-state" data-state></span>
+        </div>
+
+        <div class="field-grid">
+          <label class="field">
+            <span data-base-url-label>Base URL</span>
+            <input data-base-url type="url" autocomplete="off" spellcheck="false" placeholder="https://token.xmu.edu.cn/v1" />
+            <small data-base-url-hint></small>
+          </label>
+          <label class="field">
+            <span>API Key</span>
+            <input data-api-key type="password" autocomplete="new-password" spellcheck="false" placeholder="粘贴 Key；已保存时留空即可" />
+            <small data-key-hint></small>
+          </label>
+        </div>
+
+        <label class="field protocol-field" data-protocol-field hidden>
+          <span>视频接口协议</span>
+          <select data-protocol aria-label="视频接口协议">
+            <option value="generic">通用视频 · /v1/videos/generations</option>
+            <option value="seedance">Seedance（推荐） · /api/v3/contents/generations/tasks</option>
+            <option value="kling">可灵 · /kling/...</option>
+          </select>
+          <small class="field-hint">按视频文档选择接口；完整路径由站点根地址和协议拼出。</small>
+        </label>
+
+        <div class="field model-field">
+          <span data-model-label>模型</span>
+          <div class="model-picker">
+            <select data-model aria-label="模型 id"></select>
+            <input data-model-manual type="text" autocomplete="off" spellcheck="false" placeholder="填写模型 ID" aria-label="模型 ID" hidden />
+            <button class="button compact" type="button" data-fetch-models>获取可用模型</button>
+          </div>
+          <datalist data-model-options></datalist>
+          <small class="field-hint" data-model-hint>使用当前 Base URL 和 API Key 从接口读取模型列表；列表只包含这枚 Key 有权限调用的模型。</small>
+        </div>
+
+        <div class="provider-footer">
+          <label class="toggle">
+            <input data-enabled type="checkbox" />
+            <span>启用此模型</span>
+          </label>
+          <div class="provider-actions">
+            <button class="button primary" type="button" data-save-test>保存并测试</button>
+            <button class="button" type="button" data-save>仅保存</button>
+            <button class="button danger" type="button" data-clear hidden>清除 Key</button>
+            <button class="button danger" type="button" data-delete hidden>删除此模型</button>
+          </div>
+        </div>
+
+        <p class="provider-result" data-result aria-live="polite"></p>
+      </article>
+    </template>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+    <noscript>请启用 JavaScript 后再配置模型接口。</noscript>
+    <script src="/settings.js" defer></script>
+  </body>
+</html>

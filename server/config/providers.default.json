@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "providers": [
+    {
+      "id": "xmu-text",
+      "label": "文本模型",
+      "kind": "text",
+      "adapter": "openai-chat",
+      "description": "填写接口地址和 API Key 后获取当前 Key 可用的模型，再选择要用的模型。",
+      "enabled": true,
+      "baseUrl": "",
+      "model": "",
+      "authRequired": true,
+      "options": {
+        "temperature": 0.2,
+        "maxTokens": 1600,
+        "extraBody": {
+          "thinking": {
+            "type": "disabled"
+          }
+        }
+      }
+    },
+    {
+      "id": "tts-local",
+      "label": "语音合成",
+      "kind": "tts",
+      "adapter": "local-tts",
+      "description": "本机 Kokoro 配音服务，默认地址 http://127.0.0.1:8092/v1。先启动 E:\\AI-Models 的“03 配音 Kokoro - 8092”快捷方式，再点击“检查本机配音”。",
+      "enabled": true,
+      "baseUrl": "http://127.0.0.1:8092/v1",
+      "model": "kokoro-82m-v1.1-zh",
+      "authRequired": false,
+      "options": {
+        "voice": "zf_001",
+        "launch": {
+          "script": "E:\\AI-Models\\launchers\\start-model.ps1",
+          "kind": "voice"
+        }
+      }
+    }
+  ],
+  "roles": {
+    "chat": "xmu-text",
+    "suggestions": "xmu-text",
+    "storyboard": "xmu-text",
+    "qa": "xmu-text",
+    "tts": "tts-local"
+  },
+  "roleKinds": {
+    "chat": "text",
+    "suggestions": "text",
+    "storyboard": "text",
+    "qa": "text",
+    "tts": "tts"
+  },
+  "roleLabels": {
+    "chat": "问答与解释",
+    "suggestions": "建议问题",
+    "storyboard": "微动画分镜",
+    "qa": "事实与引用校验",
+    "tts": "微动画旁白"
+  }
+}

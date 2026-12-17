@@ -1,5 +1,5 @@
 {
-  "version": "0.2.0",
-  "downloadUrl": "https://github.com/Lucifer-cgl/XU-AI-Assistant/archive/refs/heads/main.zip",
-  "releaseNotes": "重构为轻量 AI 快捷启动器：不再读取正文、组织提示词或复制内容，只负责打开常用 AI 官网并与 XU 自动并排。"
+  "version": "1.0.0",
+  "downloadUrl": "https://github.com/Lucifer-cgl/XU-AI-Assistant/releases/latest",
+  "releaseNotes": "1.0.0：完整安装包发布。带引用与公式的课程笔记问答、多个可切换文本模型、坐标图/代码模板微动画、公式朗读修正、可拉伸同步小窗、直接导出 MP4、历史记录缓存、独立浅色/夜间配色，以及本地服务与配置页。语音合成不再强制：本机 Kokoro 不可用时可尝试文本模型音频接口，否则静音。"
 }

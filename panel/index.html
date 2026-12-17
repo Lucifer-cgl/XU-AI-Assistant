@@ -3,41 +3,207 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>墟 · AI Assistant</title>
+    <meta name="color-scheme" content="light" />
+    <title>XU 精读助手</title>
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="vendor/katex/katex.min.css" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
     <header class="brand-header">
       <span class="brand-mark" aria-hidden="true">墟</span>
-      <div>
-        <strong>AI Assistant</strong>
-        <small>使用你已有的 AI 账号</small>
+      <div class="brand-copy">
+        <strong>XU 精读助手</strong>
+        <small>搜索本课程笔记，带引用回答</small>
       </div>
+      <button id="theme-toggle" class="theme-button" type="button" title="切换浅色/夜间配色" aria-label="切换浅色/夜间配色">夜间</button>
+      <button id="open-history" class="history-button" type="button" title="历史对话">历史</button>
+      <span id="service-state" class="service-state" data-state="checking">连接中…</span>
     </header>
 
     <main>
-      <section class="notice" id="environment-notice" aria-live="polite"></section>
+      <section id="service-warning" class="warning" hidden>
+        <div>
+          <strong id="warning-title"></strong>
+          <p id="warning-text"></p>
+        </div>
+        <a class="quiet-link" href="http://127.0.0.1:8787/settings" target="_blank" rel="noreferrer">模型配置</a>
+      </section>
 
-      <section class="card">
+      <section class="card context-card" aria-labelledby="context-heading">
         <div class="section-heading">
           <div>
-            <small>01 · 选择服务</small>
-            <h1>打开你常用的 AI</h1>
+            <small>当前阅读</small>
+            <h1 id="context-heading">这篇笔记</h1>
+          </div>
+          <span id="context-badge" class="context-badge">未定位</span>
+        </div>
+
+        <div id="context-empty" class="context-message">
+          打开一篇 XU 课程笔记后，这里会显示当前课程、笔记和小节。
+        </div>
+
+        <div id="context-details" hidden>
+          <p id="course-name" class="context-course"></p>
+          <h2 id="note-title" class="context-note"></h2>
+          <div class="current-section">
+            <span>当前小节</span>
+            <p id="section-title">未定位到小节</p>
+          </div>
+          <p id="context-hint" class="context-hint" hidden></p>
+        </div>
+      </section>
+
+      <section class="card ask-card" aria-labelledby="ask-heading">
+        <div class="section-heading">
+          <div>
+            <small>提问</small>
+            <h2 id="ask-heading">问这一节</h2>
           </div>
         </div>
-        <div class="provider-grid" id="provider-grid"></div>
-        <label class="tile-option"><input id="tile-window" type="checkbox" checked /> 与 XU 自动并排打开</label>
-        <p class="privacy-note">扩展只负责打开你已登录的 AI 官网，并按需要把 XU 与 AI 排成左右窗口。需要提问的内容由你在 XU 页面自行复制、截图或手动整理；扩展不读取、不复制、不保存正文和对话。</p>
+
+        <form id="question-form">
+          <label class="sr-only" for="question">输入问题</label>
+          <textarea id="question" rows="3" maxlength="4000" placeholder="例如：为什么每笔业务都必须是有借必有贷？" spellcheck="false"></textarea>
+
+          <div class="ask-controls">
+            <label class="scope-control" for="scope-select">
+              <span>检索范围</span>
+              <select id="scope-select">
+                <option value="course">本课程全部笔记</option>
+                <option value="note">仅当前笔记</option>
+              </select>
+            </label>
+            <button id="ask-button" class="primary" type="submit" disabled>提问</button>
+          </div>
+        </form>
+
+        <div class="quick-questions" id="quick-questions" aria-label="快捷提问">
+          <button type="button" data-prompt="这一节的核心结论是什么？" disabled>这一节的核心结论是什么？</button>
+          <button type="button" data-prompt="能用例子解释这里的关键概念吗？" disabled>能用例子解释这里的关键概念吗？</button>
+          <button type="button" data-prompt="它和本课程其他笔记有什么联系？" disabled>它和本课程其他笔记有什么联系？</button>
+        </div>
       </section>
 
-      <section class="footer-actions">
-        <button id="check-update" class="quiet-button" type="button">检查更新</button>
-        <a href="https://github.com/Lucifer-cgl/XU-AI-Assistant" target="_blank" rel="noreferrer">项目与帮助</a>
-        <span id="version-label"></span>
+      <section id="answer-section" class="card answer-card" aria-live="polite" hidden>
+        <div class="section-heading answer-heading">
+          <div>
+            <small>回答</small>
+            <h2>精读结果</h2>
+          </div>
+          <span id="answer-meta" class="answer-meta"></span>
+        </div>
+
+        <p id="answer-question" class="asked-question"></p>
+
+        <div id="answer-loading" class="answer-loading" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="answer-loading-text">正在检索本课程笔记并生成回答…</span>
+        </div>
+        <div id="answer-progress" class="answer-progress" hidden aria-live="polite"></div>
+
+        <div id="answer-error" class="answer-error" hidden></div>
+        <div id="answer-content" class="answer-content" hidden></div>
+
+        <section id="answer-storage" class="answer-storage" hidden aria-label="本次记录">
+          <div class="answer-storage-head">
+            <strong>本次记录已落盘</strong>
+            <span id="answer-cache-state"></span>
+          </div>
+          <code id="answer-session-dir"></code>
+          <div class="answer-storage-actions">
+            <button id="copy-session-path" class="link-button" type="button">复制路径</button>
+          </div>
+          <details class="session-files">
+            <summary>包含文件</summary>
+            <ul id="answer-session-files"></ul>
+          </details>
+        </section>
+
+        <section id="citations-section" class="citations" hidden aria-labelledby="citations-title">
+          <div class="citations-heading">
+            <h2 id="citations-title">参考资料</h2>
+            <span id="citation-count"></span>
+          </div>
+          <ol id="citation-list" class="citation-list"></ol>
+        </section>
+
+        <div class="answer-actions">
+          <button id="generate-animation" class="secondary" type="button" hidden>生成微动画</button>
+          <span id="animation-generation-status" class="animation-generation-status" hidden></span>
+        </div>
+
+        <p id="answer-ai-note" class="ai-note" hidden>AI 辅助生成，请核对原文与引用。</p>
       </section>
-      <div id="toast" role="status" aria-live="polite"></div>
+
+      <section id="animation-section" class="card animation-card" hidden aria-labelledby="animation-heading">
+        <div class="section-heading">
+          <div>
+            <small>代码模板微动画</small>
+            <h2 id="animation-heading">微动画</h2>
+          </div>
+          <span id="animation-meta" class="animation-meta"></span>
+        </div>
+        <div id="animation-job-status" class="animation-job-status" role="status" aria-live="polite"></div>
+        <div id="animation-frame-wrap" class="animation-frame-wrap" hidden>
+          <div class="animation-frame">
+            <div id="animation-stage" class="animation-stage"></div>
+          </div>
+          <div id="animation-subtitle" class="animation-subtitle"></div>
+        </div>
+        <div id="animation-controls" class="animation-controls" hidden>
+          <button id="animation-play" class="primary compact" type="button">播放</button>
+          <button id="animation-restart" class="secondary compact" type="button">从头播放</button>
+          <button id="animation-fullscreen" class="secondary compact" type="button">放大</button>
+          <button id="animation-record" class="secondary compact" type="button" hidden>下载视频</button>
+          <button id="animation-float-close" class="secondary compact" type="button" hidden>关闭小窗</button>
+          <span id="animation-scene-meta" class="animation-scene-meta"></span>
+        </div>
+        <div id="animation-progress-row" class="animation-progress-row" hidden>
+          <input id="animation-seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="播放进度" />
+          <span id="animation-time" class="animation-time">00:00 / 00:00</span>
+        </div>
+        <div id="animation-warnings" class="animation-warnings" hidden></div>
+        <details id="animation-storage" class="animation-storage" hidden>
+          <summary>任务文件与逐字稿</summary>
+          <code id="animation-dir"></code>
+          <p id="animation-files"></p>
+        </details>
+      </section>
+
+      <footer class="footer">
+        <div class="footer-links">
+          <a href="http://127.0.0.1:8787/settings" target="_blank" rel="noreferrer">模型配置</a>
+          <a href="http://127.0.0.1:8787/settings#workspace" target="_blank" rel="noreferrer">记录与缓存</a>
+          <a href="https://github.com/Lucifer-cgl/XU-AI-Assistant" target="_blank" rel="noreferrer">项目与帮助</a>
+          <button id="check-update" class="link-button" type="button">检查更新</button>
+        </div>
+        <span id="version-label"></span>
+      </footer>
     </main>
 
+    <dialog id="history-dialog" class="history-dialog" aria-labelledby="history-heading">
+      <div class="history-dialog-inner">
+        <div class="history-dialog-head">
+          <div>
+            <small>本机记录</small>
+            <h2 id="history-heading">历史对话</h2>
+          </div>
+          <button id="close-history" class="link-button" type="button">关闭</button>
+        </div>
+        <div class="history-toolbar">
+          <span id="history-count"></span>
+          <button id="clear-history" class="danger-link" type="button">清空全部</button>
+        </div>
+        <p id="history-empty" class="history-empty" hidden>还没有历史对话。向 XU 笔记提问后会出现在这里。</p>
+        <ol id="history-list" class="history-list"></ol>
+      </div>
+    </dialog>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script src="vendor/marked/marked.min.js"></script>
+    <script src="vendor/katex/katex.min.js"></script>
+    <script src="vendor/dompurify/purify.min.js"></script>
     <script src="panel.js"></script>
   </body>
 </html>

@@ -1,27 +1,32 @@
 {
   "manifest_version": 3,
-  "name": "墟 · AI Assistant",
-  "short_name": "XU-AI",
-  "version": "0.2.0",
-  "description": "在 XU 阅读页面旁快速打开你已登录的 AI 官网，并自动排列左右窗口。",
+  "name": "墟 · 精读助手",
+  "short_name": "XU 精读",
+  "version": "1.0.0",
+  "description": "在 XU 笔记页提问：检索本课程笔记，流式生成带引用、公式渲染的回答，并用代码模板生成微动画。",
   "minimum_chrome_version": "116",
   "permissions": [
     "sidePanel",
     "storage",
-    "system.display",
     "tabs",
+    "downloads",
     "windows"
   ],
   "host_permissions": [
     "https://xu.lucifer-cgl.workers.dev/*",
     "https://lucifer.gicp.fun/*",
+    "http://127.0.0.1:5175/*",
+    "http://127.0.0.1/*",
     "https://raw.githubusercontent.com/Lucifer-cgl/XU-AI-Assistant/*"
   ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' http://127.0.0.1:* https://raw.githubusercontent.com; media-src 'self' http://127.0.0.1:*"
+  },
   "background": {
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "打开墟 · AI Assistant"
+    "default_title": "打开 XU 精读助手"
   },
   "side_panel": {
     "default_path": "panel/index.html"
@@ -30,7 +35,8 @@
     {
       "matches": [
         "https://xu.lucifer-cgl.workers.dev/*",
-        "https://lucifer.gicp.fun/*"
+        "https://lucifer.gicp.fun/*",
+        "http://127.0.0.1:5175/*"
       ],
       "css": ["content.css"],
       "js": ["content.js"],

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "XU 精读助手微动画分镜",
+  "type": "object",
+  "required": ["meta", "scenes"],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": ["title", "duration_sec"],
+      "properties": {
+        "title": { "type": "string", "maxLength": 24 },
+        "duration_sec": { "type": "number", "minimum": 15, "maximum": 40 },
+        "style": { "type": "string", "const": "xu-whiteboard" }
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "required": ["id", "template", "duration_sec", "narration", "visual_event", "params"],
+        "properties": {
+          "id": { "type": "string" },
+          "template": {
+            "enum": ["concept", "flow", "compare", "formula", "timeline", "summary", "graph"]
+          },
+          "duration_sec": { "type": "number", "minimum": 3, "maximum": 10 },
+          "narration": { "type": "string", "minLength": 1 },
+          "visual_event": { "type": "string", "minLength": 1 },
+          "params": { "type": "object" }
+        }
+      }
+    }
+  }
+}
