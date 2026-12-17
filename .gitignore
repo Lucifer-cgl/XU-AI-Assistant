@@ -9,3 +9,6 @@ Thumbs.db
 !.env.example
 server/node_modules/
 server/data/
+native-host/node-path.txt
+native-host/com.xuassistant.local.json
+native-host/*.log

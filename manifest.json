@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "墟 · 精读助手",
   "short_name": "XU 精读",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "在 XU 笔记页提问：检索本课程笔记，流式生成带引用、公式渲染的回答，并用代码模板生成微动画。",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -10,7 +10,8 @@
     "storage",
     "tabs",
     "downloads",
-    "windows"
+    "windows",
+    "nativeMessaging"
   ],
   "host_permissions": [
     "https://xu.lucifer-cgl.workers.dev/*",

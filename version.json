@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "downloadUrl": "https://github.com/Lucifer-cgl/XU-AI-Assistant/releases/latest",
-  "releaseNotes": "1.0.0：完整安装包发布。带引用与公式的课程笔记问答、多个可切换文本模型、坐标图/代码模板微动画、公式朗读修正、可拉伸同步小窗、直接导出 MP4、历史记录缓存、独立浅色/夜间配色，以及本地服务与配置页。语音合成不再强制：本机 Kokoro 不可用时可尝试文本模型音频接口，否则静音。"
+  "releaseNotes": "1.1.0：本地服务自动启动。安装一次 Native Messaging 组件后，打开 XU 侧栏会隐藏启动本地服务，不再需要手动运行 start.cmd，也不会出现控制台窗口；关闭 XU 标签页、关闭浏览器或关闭侧栏时自动停止，30 分钟无操作也会休眠并在下次使用时自动恢复。"
 }

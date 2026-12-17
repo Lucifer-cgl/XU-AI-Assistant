@@ -88,6 +88,7 @@ const state = {
   contextInFlight: null,
   health: { reachable: false, configured: false, version: "", providerId: "" },
   healthInFlight: null,
+  serviceStartError: "",
   busy: false,
   lastAnswer: null,
   lastQuestion: "",
@@ -145,6 +146,13 @@ let exportMode = false;
 let floatMode = false;
 let floatResizeObserver = null;
 let floatResizeFrame = 0;
+const NATIVE_HOST_NAME = "com.xuassistant.local";
+const LOCAL_SERVICE_IDLE_MS = 30 * 60 * 1000;
+const XU_URL_PATTERN = /^(?:https:\/\/(?:xu\.lucifer-cgl\.workers\.dev|lucifer\.gicp\.fun)\/|http:\/\/127\.0\.0\.1:5175\/)/i;
+let nativeServicePort = null;
+let nativeServiceStarting = null;
+let localServiceIdleTimer = null;
+let nativeServiceDisconnecting = false;
 
 const standaloneJobId = new URLSearchParams(window.location.search).get("standalone");
 if (standaloneJobId) {
@@ -206,6 +214,7 @@ async function init() {
   });
   await restoreScope();
   bindEvents();
+  registerLocalServiceLifecycle();
 
   try {
     await chrome.runtime.sendMessage({ type: "PANEL_OPENED" });
@@ -215,6 +224,7 @@ async function init() {
 
   window.addEventListener("pagehide", () => {
     closeAnimationPip();
+    stopLocalService({ reason: "panel" });
     try {
       chrome.runtime.sendMessage({ type: "PANEL_CLOSED" });
     } catch {
@@ -227,6 +237,9 @@ async function init() {
     return false;
   });
 
+  if (await hasOpenXuTab()) {
+    await ensureLocalService();
+  }
   await Promise.all([refreshHealth(), refreshContext()]);
   void refreshHistoryList();
   ensureAnimationSyncChannel();
@@ -238,6 +251,7 @@ async function init() {
     refreshHealth();
   }, HEALTH_POLL_MS);
   document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) touchLocalServiceActivity();
     refreshHealth();
     refreshContext();
   });
@@ -799,7 +813,195 @@ class LocalServiceError extends Error {
   }
 }
 
-async function localFetch(path, { method = "GET", body, timeoutMs = 12000 } = {}) {
+function wait(milliseconds) {
+  return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+}
+
+function isXuTabUrl(url) {
+  return XU_URL_PATTERN.test(String(url || ""));
+}
+
+async function hasOpenXuTab() {
+  try {
+    const tabs = await chrome.tabs.query({});
+    return tabs.some((tab) => isXuTabUrl(tab.url));
+  } catch {
+    return false;
+  }
+}
+
+async function probeLocalHealth(timeoutMs = 1200) {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(`${LOCAL_API_BASE}/api/health`, {
+      method: "GET",
+      signal: controller.signal
+    });
+    return response.ok;
+  } catch {
+    return false;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+function scheduleLocalServiceIdleStop() {
+  if (localServiceIdleTimer) window.clearTimeout(localServiceIdleTimer);
+  localServiceIdleTimer = null;
+  if (!nativeServicePort) return;
+  localServiceIdleTimer = window.setTimeout(() => {
+    stopLocalService({ reason: "idle" });
+  }, LOCAL_SERVICE_IDLE_MS);
+}
+
+function touchLocalServiceActivity() {
+  if (nativeServicePort) scheduleLocalServiceIdleStop();
+}
+
+function stopLocalService({ reason = "manual" } = {}) {
+  if (localServiceIdleTimer) {
+    window.clearTimeout(localServiceIdleTimer);
+    localServiceIdleTimer = null;
+  }
+  const port = nativeServicePort;
+  if (!port) return;
+  nativeServicePort = null;
+  nativeServiceDisconnecting = true;
+  try {
+    port.postMessage({ command: "stop" });
+  } catch {
+    // Host may already be gone.
+  }
+  try {
+    port.disconnect();
+  } catch {
+    // ignore
+  }
+  if (reason === "idle") {
+    state.serviceStartError = "本地服务已自动停止；下次发送消息时会自动启动。";
+  } else if (reason === "xu-tab") {
+    state.serviceStartError = "XU 页面已关闭，本地服务已停止；打开新的 XU 页面后会自动启动。";
+  } else {
+    state.serviceStartError = "";
+  }
+  state.health = { ...state.health, reachable: false };
+  if (reason !== "panel") renderServiceState();
+}
+
+async function ensureLocalService() {
+  if (await probeLocalHealth()) {
+    state.serviceStartError = "";
+    return true;
+  }
+  if (nativeServiceStarting) return nativeServiceStarting;
+
+  nativeServiceStarting = (async () => {
+    state.serviceStartError = "";
+    elements.serviceState.textContent = "正在启动本地服务…";
+    elements.serviceState.dataset.state = "checking";
+    elements.serviceState.title = "正在自动启动本地服务";
+    elements.warning.hidden = true;
+
+    if (!chrome?.runtime?.connectNative) {
+      state.serviceStartError = "当前浏览器不支持自动启动本地服务，请运行 server\\start.cmd 手动启动。";
+      state.health = { ...state.health, reachable: false };
+      renderServiceState();
+      return false;
+    }
+
+    if (!nativeServicePort) {
+      try {
+        nativeServiceDisconnecting = false;
+        const port = chrome.runtime.connectNative(NATIVE_HOST_NAME);
+        nativeServicePort = port;
+        port.onMessage.addListener(() => {
+          // The host acknowledges start/stop; health polling confirms readiness.
+        });
+        port.onDisconnect.addListener(() => {
+          const lastError = chrome.runtime.lastError;
+          if (nativeServicePort === port) nativeServicePort = null;
+          if (nativeServiceDisconnecting) {
+            nativeServiceDisconnecting = false;
+            return;
+          }
+          if (lastError) {
+            state.serviceStartError = `无法连接自动启动组件：${lastError.message}。请运行 install-native-host.cmd 后重新加载扩展。`;
+          } else {
+            state.serviceStartError = "本地服务已停止；下次发送消息时会自动启动。";
+          }
+          state.health = { ...state.health, reachable: false };
+          renderServiceState();
+        });
+      } catch (error) {
+        state.serviceStartError = `无法连接自动启动组件：${error?.message || "未知错误"}`;
+        state.health = { ...state.health, reachable: false };
+        renderServiceState();
+        return false;
+      }
+    }
+
+    try {
+      nativeServicePort.postMessage({ command: "start" });
+    } catch (error) {
+      state.serviceStartError = `无法请求自动启动本地服务：${error?.message || "未知错误"}`;
+      renderServiceState();
+      return false;
+    }
+
+    const deadline = Date.now() + 30000;
+    while (Date.now() < deadline) {
+      if (await probeLocalHealth(1000)) {
+        state.serviceStartError = "";
+        scheduleLocalServiceIdleStop();
+        return true;
+      }
+      if (!nativeServicePort) break;
+      await wait(300);
+    }
+
+    if (!state.serviceStartError) {
+      state.serviceStartError = "本地服务启动超时；请查看 native-host 生成的 service.log，或运行 server\\start.cmd 查看错误。";
+    }
+    state.health = { ...state.health, reachable: false };
+    renderServiceState();
+    return false;
+  })();
+
+  try {
+    return await nativeServiceStarting;
+  } finally {
+    nativeServiceStarting = null;
+  }
+}
+
+function registerLocalServiceLifecycle() {
+  for (const eventName of ["pointerdown", "keydown", "input"]) {
+    document.addEventListener(eventName, touchLocalServiceActivity, { passive: true });
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) touchLocalServiceActivity();
+  });
+  const checkTabs = () => {
+    void (async () => {
+      const open = await hasOpenXuTab();
+      if (!open) {
+        stopLocalService({ reason: "xu-tab" });
+        return;
+      }
+      if (!nativeServicePort && !(await probeLocalHealth(1000))) {
+        await ensureLocalService();
+      }
+    })();
+  };
+  chrome.tabs.onRemoved.addListener(checkTabs);
+  chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+    if (changeInfo.url) checkTabs();
+  });
+  chrome.tabs.onCreated.addListener(checkTabs);
+}
+
+async function localFetch(path, { method = "GET", body, timeoutMs = 12000, autoStart = true, serviceRetry = false } = {}) {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   let response;
@@ -812,10 +1014,14 @@ async function localFetch(path, { method = "GET", body, timeoutMs = 12000 } = {}
       signal: controller.signal
     });
   } catch (error) {
+    window.clearTimeout(timer);
     if (controller.signal.aborted) {
       throw new LocalServiceError("本地服务响应超时，请稍后重试。", { code: "LOCAL_TIMEOUT", offline: true });
     }
-    throw new LocalServiceError("无法连接本地服务，请确认服务窗口仍在运行。", { code: "LOCAL_OFFLINE", offline: true });
+    if (autoStart && !serviceRetry && await ensureLocalService()) {
+      return localFetch(path, { method, body, timeoutMs, autoStart, serviceRetry: true });
+    }
+    throw new LocalServiceError("无法连接本地服务，请确认自动启动组件已安装或服务仍在运行。", { code: "LOCAL_OFFLINE", offline: true });
   } finally {
     window.clearTimeout(timer);
   }
@@ -855,7 +1061,8 @@ async function refreshHealth() {
 
   const work = (async () => {
     try {
-      const health = await localFetch("/api/health", { timeoutMs: 3000 });
+      const health = await localFetch("/api/health", { timeoutMs: 3000, autoStart: false });
+      state.serviceStartError = "";
       state.health = {
         reachable: true,
         configured: Boolean(health.chatConfigured),
@@ -944,10 +1151,11 @@ function renderServiceState() {
 
   elements.serviceState.textContent = "本地服务离线";
   elements.serviceState.dataset.state = "offline";
-  elements.serviceState.title = "无法连接本地服务";
+  elements.serviceState.title = "本地服务没有连接";
   elements.warning.dataset.tone = "offline";
-  elements.warningTitle.textContent = "本地服务没有连接";
-  elements.warningText.textContent = "请先在本机启动 server\\start.cmd（或运行 node server\\src\\index.mjs），然后保持服务窗口运行。";
+  elements.warningTitle.textContent = state.serviceStartError ? "本地服务自动启动失败" : "本地服务没有连接";
+  elements.warningText.textContent = state.serviceStartError
+    || "本地服务会在打开助手或下一次操作时自动启动；如果长时间没有响应，请重新加载扩展并刷新 XU 页面。";
 }
 
 function renderContext() {
@@ -1077,6 +1285,12 @@ async function askQuestion() {
 }
 
 async function streamAsk(body, { onEvent } = {}) {
+  if (!(await ensureLocalService())) {
+    throw new LocalServiceError(state.serviceStartError || "无法自动启动本地服务。", {
+      code: "LOCAL_OFFLINE",
+      offline: true
+    });
+  }
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), ANSWER_TIMEOUT_MS);
   let response;

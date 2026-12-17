@@ -1,0 +1,9 @@
+{
+  "name": "com.xuassistant.local",
+  "description": "XU 精读助手本地服务自动启动器",
+  "path": "C:\\path\\to\\XU-AI-Assistant\\native-host\\XuNativeHost.exe",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://YOUR_EXTENSION_ID/"
+  ]
+}

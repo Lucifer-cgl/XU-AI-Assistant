@@ -2,7 +2,7 @@
 
 > 在 XU 课程笔记页旁，带引用地问当前小节。
 
-当前版本：`1.0.0`
+当前版本：`1.1.0`
 
 XU 精读助手是 [XU 知识库](https://xu.lucifer-cgl.workers.dev/) 的可选浏览器扩展，加上一个只监听本机的 Node.js 服务。它会读取你正在阅读的课程、笔记和当前小节，检索本课程其他笔记，再由你配置的 OpenAI 兼容文本模型给出带引用的回答。后续微动画使用代码模板渲染，本机 Kokoro 负责旁白。
 
@@ -44,11 +44,38 @@ XU 精读助手是 [XU 知识库](https://xu.lucifer-cgl.workers.dev/) 的可选
 
 <https://github.com/Lucifer-cgl/XU-AI-Assistant/releases/latest>
 
-1.0.0 的发布包名为 `XU-AI-Assistant-1.0.0.zip`，包含扩展、面板资源、本地服务、配置页和文档。解压到一个长期保留的文件夹后再开始下面的步骤；不要只保留 `manifest.json` 而删掉 `server/`。
+1.1.0 的发布包名为 `XU-AI-Assistant-1.1.0.zip`，包含扩展、面板资源、本地服务、配置页、自动启动组件和文档。解压到一个长期保留的文件夹后再开始下面的步骤；不要只保留 `manifest.json` 而删掉 `server/` 或 `native-host/`。
 
-### 1. 启动本机服务
+### 1. 安装自动启动组件（只需一次）
 
-在仓库根目录运行：
+浏览器安全策略不允许扩展直接创建本地进程，所以需要一个一次性的 Native Messaging 组件：
+
+1. 在解压后的项目根目录双击 `install-native-host.cmd`，或运行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File native-host\install-native-host.ps1
+```
+
+它会为 Edge 和 Chrome 注册 `com.xuassistant.local`，并写入本机 Node 路径。脚本使用当前扩展 ID；如果扩展 ID 变了，可以传参重跑，例如：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File native-host\install-native-host.ps1 -ExtensionId 你的扩展ID
+```
+
+2. 在扩展管理页重新加载“墟 · 精读助手”，确认权限里包含“与本机应用通信”。
+3. 刷新 XU 页面并打开侧栏。
+
+之后打开侧栏时，扩展会自动在后台启动本地服务，**不显示控制台窗口**，也不需要再手动运行 `start.cmd`。关闭 XU 标签页、关闭浏览器或关闭侧栏时，服务会自动停止；侧栏 30 分钟没有操作也会自动休眠，下次使用时自动恢复。服务日志在：
+
+```text
+%LOCALAPPDATA%\XU-AI-Assistant\service.log
+```
+
+如果服务是你手动启动的，扩展不会替你关闭它。
+
+### 2. 手动启动本机服务（备用）
+
+如果自动启动组件不可用，仍可以在项目根目录运行：
 
 ```powershell
 node server\src\index.mjs
@@ -59,7 +86,7 @@ node server\src\index.mjs
 - 模型配置页：<http://127.0.0.1:8787/settings>
 - 健康检查：<http://127.0.0.1:8787/api/health>
 
-### 2. 加载扩展
+### 3. 加载扩展
 
 1. Chrome 打开 `chrome://extensions`；Edge 打开 `edge://extensions`。
 2. 开启“开发者模式”。
@@ -186,6 +213,8 @@ XU-AI-Assistant/
 │  ├─ prompts/            # 回答和分镜系统提示词
 │  └─ test/               # 后端测试
 ├─ docs/                  # 安装与使用
+├─ native-host/           # Native Messaging 隐藏启动/停止本地服务
+├─ install-native-host.cmd
 ├─ version.json           # 手动更新检查
 └─ .github/workflows/     # 完整发布包构建与 Release 附件上传
 ```
