@@ -24,11 +24,8 @@ namespace XuAssistant.NativeHost
             try
             {
                 _hostDirectory = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
-                _projectRoot = Path.GetFullPath(Path.Combine(_hostDirectory, ".."));
-                _logPath = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "XU-AI-Assistant",
-                    "service.log");
+                _projectRoot = ResolveProjectRoot();
+                _logPath = Path.Combine(_hostDirectory, "service.log");
                 _stdin = Console.OpenStandardInput();
                 _stdout = Console.OpenStandardOutput();
                 _owned = false;
@@ -80,6 +77,20 @@ namespace XuAssistant.NativeHost
                 Log("Host fatal: " + error.ToString());
                 return 1;
             }
+        }
+
+        private static string ResolveProjectRoot()
+        {
+            string projectRootFile = Path.Combine(_hostDirectory, "project-root.txt");
+            if (File.Exists(projectRootFile))
+            {
+                string configured = File.ReadAllText(projectRootFile).Trim();
+                if (!string.IsNullOrEmpty(configured) && Directory.Exists(configured))
+                {
+                    return Path.GetFullPath(configured);
+                }
+            }
+            return Path.GetFullPath(Path.Combine(_hostDirectory, ".."));
         }
 
         private static string ReadCommand(string message)

@@ -193,9 +193,45 @@ export class Workspace {
     return filePath;
   }
 
+  async answerCacheKeys() {
+    await this.ensure();
+    const entries = await readdir(this.sessionsDir, { withFileTypes: true });
+    const keys = new Set();
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !SESSION_ID_PATTERN.test(entry.name)) continue;
+      const meta = await readJsonIfExists(path.join(this.sessionsDir, entry.name, "answer.meta.json"));
+      const key = meta?.cache?.key;
+      if (/^[a-f0-9]{64}$/.test(String(key))) keys.add(key);
+    }
+    return keys;
+  }
+
+  async pruneAnswerCache() {
+    await this.ensure();
+    const keep = await this.answerCacheKeys();
+    const entries = await readdir(this.answerCacheDir, { withFileTypes: true });
+    let deleted = 0;
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+      const key = entry.name.slice(0, -5);
+      if (keep.has(key)) continue;
+      await rm(path.join(this.answerCacheDir, entry.name), { force: true });
+      deleted += 1;
+    }
+    return { deleted };
+  }
+
   async appendLog(entry) {
     await this.ensure();
     await appendFile(path.join(this.logsDir, "requests.ndjson"), JSON.stringify(entry) + "\n", "utf8");
+  }
+
+  async listSessionIds() {
+    await this.ensure();
+    const entries = await readdir(this.sessionsDir, { withFileTypes: true });
+    return entries
+      .filter((entry) => entry.isDirectory() && SESSION_ID_PATTERN.test(entry.name))
+      .map((entry) => entry.name);
   }
 
   async listSessions({ limit = 30 } = {}) {
@@ -287,6 +323,75 @@ export class Workspace {
       await rm(path.join(this.sessionsDir, entry.name), { recursive: true, force: true });
       deleted += 1;
     }
+    return { deleted };
+  }
+
+  async pruneRequestLog() {
+    await this.ensure();
+    const logPath = path.join(this.logsDir, "requests.ndjson");
+    let source;
+    try {
+      source = await readFile(logPath, "utf8");
+    } catch {
+      return { deleted: 0 };
+    }
+    const sessionIds = await this.listSessionIds();
+    const keep = new Set(sessionIds);
+    const lines = source.split(/\r?\n/).filter((line) => line.trim());
+    const kept = [];
+    let deleted = 0;
+    for (const line of lines) {
+      try {
+        const entry = JSON.parse(line);
+        if (entry?.sessionId && !keep.has(entry.sessionId)) {
+          deleted += 1;
+          continue;
+        }
+      } catch {
+        // 保留无法解析的行，避免误删日志。
+      }
+      kept.push(line);
+    }
+    if (deleted > 0) {
+      await writeFile(logPath, kept.length ? `${kept.join("\n")}\n` : "", "utf8");
+    }
+    return { deleted };
+  }
+
+  async clearCaches() {
+    await this.ensure();
+    let deleted = 0;
+    const cacheDirectories = [
+      this.answerCacheDir,
+      path.join(this.cacheDir, "storyboards"),
+      path.join(this.cacheDir, "tts")
+    ];
+    for (const directory of cacheDirectories) {
+      let entries;
+      try {
+        entries = await readdir(directory, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const entry of entries) {
+        await rm(path.join(directory, entry.name), { recursive: true, force: true });
+        deleted += 1;
+      }
+    }
+    return { deleted };
+  }
+
+  async clearRequestLog() {
+    await this.ensure();
+    const logPath = path.join(this.logsDir, "requests.ndjson");
+    let deleted = 0;
+    try {
+      const source = await readFile(logPath, "utf8");
+      deleted = source.split(/\r?\n/).filter((line) => line.trim()).length;
+    } catch {
+      return { deleted: 0 };
+    }
+    await rm(logPath, { force: true });
     return { deleted };
   }
 }

@@ -18,7 +18,7 @@ XU 精读助手由浏览器扩展和本机服务两部分组成。它的目标�
 - 将当前小节和检索片段组装成提示词，发送到你在配置页指定的文本模型 Base URL；请求头会携带该接口需要的 API Key。
 - 文本模型在“获取可用模型”或“保存并测试”时请求 Base URL 的 `/models`；这些请求只用于鉴权和读取模型列表，不会携带课程笔记或问题。
 - 本机 Kokoro 配音在“检查本机配音”时请求本机 `http://127.0.0.1:8092/health`，并向本机 `http://127.0.0.1:8092/v1/audio/speech` 发送一小段测试文本用于生成测试音频。文本和音频都留在本机，不发送给云端 TTS。
-- 自动启动通过本机 Native Messaging 组件 `com.xuassistant.local` 完成：`install-native-host.cmd` 会在当前用户注册表写入主机路径，并记录本机 `node.exe` 路径；扩展通过它隐藏启动/停止本地服务，不经过网络。服务日志写在 `%LOCALAPPDATA%\XU-AI-Assistant\service.log`。
+- 自动启动通过本机 Native Messaging 组件 `com.xuassistant.local` 完成：`install-native-host.cmd` 会在当前用户注册表写入主机路径，把宿主程序复制到 `%LOCALAPPDATA%\XU-AI-Assistant\native-host\`，并记录本机 `node.exe` 路径和项目路径；扩展通过它隐藏启动/停止本地服务，不经过网络。服务日志写在 `%LOCALAPPDATA%\XU-AI-Assistant\native-host\service.log`。
 - 本机服务会把每次问答写入数据目录下的 `workspace\sessions\<id>\`，包括问题、当前小节、实际检索片段、实际发给模型的系统/用户消息、回答、引用、用量和阶段耗时；同时写入 `workspace\cache\answers` 回答缓存和 `workspace\logs\requests.ndjson` 请求摘要。它们都只保存在本机，不传给扩展开发者。
 - 生成微动画时，本机服务会把回答改写成分镜，发送给 `storyboard` 文本模型；然后把每个镜头的旁白文本交给本机 Kokoro。如果 Kokoro 没有运行，本机服务会自动启动它，旁白合成结束后再关闭（如果原本是你手动启动的则不会关闭）。只有当你停用了语音合成或本机 Kokoro 不可用时，服务才会尝试把旁白文本发送到当前文本模型的 `/audio/speech` 接口；文本模型不支持音频时会生成静音版。任务目录 `workspace\jobs\<jobId>\` 会保存分镜、时间线、旁白 WAV、字幕和逐字稿；`workspace\cache\storyboards` 和 `workspace\cache\tts` 保存可复用缓存。旁白音频和分镜不会发送给视频模型。
 - 侧栏“放大”会打开一个扩展内悬浮小窗，并把当前微动画的镜头和进度同步过去；声音会切到小窗播放，关闭小窗后侧栏恢复声音。小窗不会切换浏览器窗口全屏，也不会改 XU 页面的导航栏；需要 `windows` 权限创建这个弹窗。

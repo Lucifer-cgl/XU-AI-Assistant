@@ -150,7 +150,7 @@ function sendError(res, error, origin = null, logger = console) {
   logger.error?.("[local-server] 未预期的错误", error);
   sendJson(res, 500, {
     ok: false,
-    error: { code: "INTERNAL_ERROR", message: "本地服务发生错误，请查看服务窗口日志。" }
+    error: { code: "INTERNAL_ERROR", message: "本地服务发生错误，请查看本地服务日志。" }
   }, origin);
 }
 
@@ -311,9 +311,11 @@ export async function createLocalServer({
     logger,
     ttsManager
   });
-  void animation.linkLegacyJobs().catch((error) => {
-    logger.warn?.("[animation] 关联旧微动画任务失败", error);
-  });
+  try {
+    await reconcileHistory();
+  } catch (error) {
+    logger.warn?.("[history] 清理历史关联文件失败", error);
+  }
   let localOrigin = "http://127.0.0.1:8787";
   const exporter = new AnimationExporter({
     getWorkspace: () => workspace,
@@ -321,6 +323,33 @@ export async function createLocalServer({
     getOrigin: () => localOrigin,
     logger
   });
+
+  async function reconcileHistory() {
+    if (animation.hasActiveJobs()) {
+      return {
+        skipped: true,
+        deletedJobs: 0,
+        deletedAnswerCache: 0,
+        deletedStoryboardCache: 0,
+        deletedTtsCache: 0,
+        deletedRequestLog: 0
+      };
+    }
+    const orphaned = await animation.cleanupOrphanedJobs();
+    const remainingJobs = await animation.listJobs({ limit: 1000 });
+    const answerCache = await workspace.pruneAnswerCache();
+    const storyboardCache = await animation.pruneStoryboardCache(remainingJobs);
+    const ttsCache = await animation.pruneTtsCache(remainingJobs);
+    const requestLog = await workspace.pruneRequestLog();
+    return {
+      skipped: false,
+      deletedJobs: orphaned.deleted,
+      deletedAnswerCache: answerCache.deleted,
+      deletedStoryboardCache: storyboardCache.deleted,
+      deletedTtsCache: ttsCache.deleted,
+      deletedRequestLog: requestLog.deleted
+    };
+  }
 
   function storageInfo() {
     const resolvedBootstrap = path.resolve(bootstrapDir);
@@ -595,7 +624,7 @@ export async function createLocalServer({
     } catch (error) {
       const appError = error instanceof AppError
         ? error
-        : new AppError(500, "INTERNAL_ERROR", "本地服务发生错误，请查看服务窗口日志。");
+        : new AppError(500, "INTERNAL_ERROR", "本地服务发生错误，请查看本地服务日志。");
       const errorRecord = { code: appError.code, message: appError.message };
       try {
         await workspace.writeSessionJson(session, "error.json", {
@@ -1056,10 +1085,14 @@ export async function createLocalServer({
       }
       const cleared = await workspace.clearSessions();
       const jobs = await animation.clearJobs();
+      const caches = await workspace.clearCaches();
+      const requestLog = await workspace.clearRequestLog();
       return sendJson(res, 200, {
         ok: true,
         deletedSessions: cleared.deleted,
-        deletedJobs: jobs.deleted
+        deletedJobs: jobs.deleted,
+        deletedCaches: caches.deleted,
+        deletedRequestLog: requestLog.deleted
       }, origin);
     }
 
@@ -1113,9 +1146,12 @@ export async function createLocalServer({
       }
       await animation.deleteJobs(jobs.map((job) => job.id));
       await workspace.deleteSession(sessionId);
+      const cleanup = await reconcileHistory();
       return sendJson(res, 200, {
         ok: true,
-        deletedJobs: jobs.length
+        deletedJobs: jobs.length,
+        deletedSessions: 1,
+        cleanup
       }, origin);
     }
 

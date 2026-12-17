@@ -15,6 +15,26 @@ function sha256(value) {
   return createHash("sha256").update(String(value)).digest("hex");
 }
 
+function sha256Buffer(value) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function storyboardFingerprint(storyboard) {
+  if (!storyboard || typeof storyboard !== "object") return "";
+  const stable = {
+    title: storyboard.meta?.title || "",
+    scenes: (Array.isArray(storyboard.scenes) ? storyboard.scenes : []).map((scene) => ({
+      id: scene.id,
+      template: scene.template,
+      narration: scene.narration,
+      speechText: scene.speechText,
+      visual_event: scene.visual_event,
+      params: scene.params
+    }))
+  };
+  return sha256(JSON.stringify(stable));
+}
+
 function localStamp(date = new Date()) {
   const pad = (value) => String(value).padStart(2, "0");
   return [
@@ -1110,6 +1130,90 @@ export class AnimationService {
       this.jobs.delete(jobId);
     }
     return { deleted: ids.length, ids };
+  }
+
+  async cleanupOrphanedJobs() {
+    const workspace = this.getWorkspace();
+    await this.linkLegacyJobs();
+    const sessionIds = new Set(await workspace.listSessionIds());
+    const jobs = await this.listJobs({ limit: 1000 });
+    const orphanIds = jobs
+      .filter((job) => !job.sessionId || !sessionIds.has(job.sessionId))
+      .map((job) => job.id);
+    if (!orphanIds.length) return { deleted: 0, ids: [] };
+    return this.deleteJobs(orphanIds);
+  }
+
+  async pruneStoryboardCache(jobs = null) {
+    const workspace = this.getWorkspace();
+    const remaining = jobs || await this.listJobs({ limit: 1000 });
+    const keep = new Set(
+      remaining
+        .map((job) => storyboardFingerprint(job.storyboard))
+        .filter(Boolean)
+    );
+    const cacheDir = path.join(workspace.cacheDir, "storyboards");
+    let entries;
+    try {
+      entries = await readdir(cacheDir, { withFileTypes: true });
+    } catch {
+      return { deleted: 0 };
+    }
+    let deleted = 0;
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+      const cached = await readJsonIfExists(path.join(cacheDir, entry.name));
+      if (!cached?.storyboard || !keep.has(storyboardFingerprint(cached.storyboard))) {
+        await rm(path.join(cacheDir, entry.name), { force: true });
+        deleted += 1;
+      }
+    }
+    return { deleted };
+  }
+
+  async pruneTtsCache(jobs = null) {
+    const workspace = this.getWorkspace();
+    const remaining = jobs || await this.listJobs({ limit: 1000 });
+    const keep = new Set();
+    for (const job of remaining) {
+      const audioDir = path.join(workspace.jobsDir, job.id, "audio");
+      let files;
+      try {
+        files = await readdir(audioDir, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const file of files) {
+        if (!file.isFile() || !/\.wav$/i.test(file.name)) continue;
+        try {
+          const audio = await readFile(path.join(audioDir, file.name));
+          keep.add(sha256Buffer(audio));
+        } catch {
+          // 读不到音频时仍可继续清理其他缓存。
+        }
+      }
+    }
+    const cacheDir = path.join(workspace.cacheDir, "tts");
+    let entries;
+    try {
+      entries = await readdir(cacheDir, { withFileTypes: true });
+    } catch {
+      return { deleted: 0 };
+    }
+    let deleted = 0;
+    for (const entry of entries) {
+      if (!entry.isFile() || !/\.wav$/i.test(entry.name)) continue;
+      try {
+        const audio = await readFile(path.join(cacheDir, entry.name));
+        if (!keep.has(sha256Buffer(audio))) {
+          await rm(path.join(cacheDir, entry.name), { force: true });
+          deleted += 1;
+        }
+      } catch {
+        // 读取失败的缓存不强行删除。
+      }
+    }
+    return { deleted };
   }
 
   async clearJobs() {

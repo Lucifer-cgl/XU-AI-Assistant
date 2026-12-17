@@ -1621,7 +1621,7 @@ function renderHistoryList() {
     remove.className = "history-delete";
     remove.dataset.deleteSession = session.id;
     remove.setAttribute("aria-label", `删除历史对话：${session.question || session.id}`);
-    remove.title = "删除这条历史对话及其微动画任务";
+    remove.title = "删除这条历史对话及其微动画、视频、语音、缓存和相关日志";
     remove.textContent = "删除";
 
     item.append(open, remove);
@@ -1700,7 +1700,7 @@ async function deleteHistorySession(sessionId) {
   if (!sessionId) return;
   const session = state.historySessions.find((item) => item.id === sessionId);
   const label = session?.question ? `“${session.question}”` : "这条历史对话";
-  if (!window.confirm(`删除${label}？会同时删除它保存的微动画任务，无法恢复。`)) return;
+  if (!window.confirm(`删除${label}？会同时删除它保存的微动画、视频、语音、缓存和相关日志，无法恢复。`)) return;
   if (state.busy) {
     showToast("正在生成回答，请完成后再删除历史对话。", "warn");
     return;
@@ -1713,7 +1713,7 @@ async function deleteHistorySession(sessionId) {
     if (state.currentSessionId === sessionId) clearCurrentHistoryView();
     await refreshHistoryList();
     renderHistoryList();
-    showToast("历史对话已删除");
+    showToast("历史对话及相关微动画、缓存已删除");
   } catch (error) {
     showToast(error?.message || "删除历史对话失败", "error");
   }
@@ -1721,7 +1721,7 @@ async function deleteHistorySession(sessionId) {
 
 async function clearHistory() {
   if (!state.historySessions.length) return;
-  if (!window.confirm("清空全部历史对话？会同时删除这些对话的微动画任务，无法恢复。")) return;
+  if (!window.confirm("清空全部历史对话？会同时删除所有微动画、视频、语音、缓存和请求日志，无法恢复。")) return;
   if (state.busy) {
     showToast("正在生成回答，请完成后再清空历史。", "warn");
     return;

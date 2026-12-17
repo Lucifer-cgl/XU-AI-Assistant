@@ -17,7 +17,7 @@ XU 精读助手是 [XU 知识库](https://xu.lucifer-cgl.workers.dev/) 的可选
 - 回答通过本地流式接口生成，侧栏显示阶段和耗时；最终回答使用 Markdown 与 KaTeX 渲染公式。
 - 每次问答都保存为多文件会话；相同问题、模型、提示词和课程版本命中缓存时会显示“缓存命中”。
 - 回答下方可以点“生成微动画”：用受约束分镜生成 3～5 个镜头，调用本机 Kokoro 合成旁白，在侧栏里用代码模板播放 15～40 秒的微动画。
-- 点击侧栏顶部“历史”可以逐条打开过去的问答，查看当时的回答和微动画；每条右侧可删除，顶部可一键清空。删除会同步移除这条会话保存的记录和微动画任务。
+- 点击侧栏顶部“历史”可以逐条打开过去的问答，查看当时的回答和微动画；每条右侧可删除，顶部可一键清空。删除会同步清理这条会话的记录、关联微动画、导出的视频、语音、回答/分镜/配音缓存和请求日志；清空全部会清理整个历史和缓存。
 - 模型配置页提供：
   - **文本模型**：可以点“＋ 添加文本模型”保存多个文本模型，每个单独填写 Base URL、API Key 和模型；再在“任务分配”里选择当前问答、分镜等任务使用哪一个。比如一个 Key 额度用完，直接切换到另一个模型即可；
   - **语音合成**：固定连接本机 Kokoro（`http://127.0.0.1:8092/v1`），无需 Key；“检查本机配音”会实际生成一小段测试语音。停用语音合成后，微动画会尝试用当前文本模型的 `/audio/speech` 接口合成旁白；如果文本模型不支持音频，则生成静音版。
@@ -56,7 +56,7 @@ XU 精读助手是 [XU 知识库](https://xu.lucifer-cgl.workers.dev/) 的可选
 powershell -ExecutionPolicy Bypass -File native-host\install-native-host.ps1
 ```
 
-它会为 Edge 和 Chrome 注册 `com.xuassistant.local`，并写入本机 Node 路径。脚本使用当前扩展 ID；如果扩展 ID 变了，可以传参重跑，例如：
+它会为 Edge 和 Chrome 注册 `com.xuassistant.local`，把宿主程序复制到 `%LOCALAPPDATA%\XU-AI-Assistant\native-host\`，并写入本机 Node 路径和项目路径。不要在安装后移动项目目录；如果移动了目录或扩展 ID 变了，重新运行安装脚本。脚本使用当前扩展 ID；如果扩展 ID 变了，可以传参重跑，例如：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File native-host\install-native-host.ps1 -ExtensionId 你的扩展ID
@@ -68,7 +68,7 @@ powershell -ExecutionPolicy Bypass -File native-host\install-native-host.ps1 -Ex
 之后打开侧栏时，扩展会自动在后台启动本地服务，**不显示控制台窗口**，也不需要再手动运行 `start.cmd`。关闭 XU 标签页、关闭浏览器或关闭侧栏时，服务会自动停止；侧栏 30 分钟没有操作也会自动休眠，下次使用时自动恢复。服务日志在：
 
 ```text
-%LOCALAPPDATA%\XU-AI-Assistant\service.log
+%LOCALAPPDATA%\XU-AI-Assistant\native-host\service.log
 ```
 
 如果服务是你手动启动的，扩展不会替你关闭它。

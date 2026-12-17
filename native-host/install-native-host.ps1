@@ -7,7 +7,9 @@ $hostDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $rootDir = Split-Path -Parent $hostDir
 $exePath = Join-Path $hostDir "XuNativeHost.exe"
 $sourcePath = Join-Path $hostDir "XuNativeHost.cs"
-$manifestPath = Join-Path $hostDir "com.xuassistant.local.json"
+$installDir = Join-Path $env:LOCALAPPDATA "XU-AI-Assistant\native-host"
+$installedExePath = Join-Path $installDir "XuNativeHost.exe"
+$manifestPath = Join-Path $installDir "com.xuassistant.local.json"
 
 if (-not (Test-Path -LiteralPath $exePath)) {
   $cscCandidates = @(
@@ -27,12 +29,16 @@ if (-not $node) {
   }
 }
 if (-not $node -or -not (Test-Path -LiteralPath $node)) { throw "找不到 node.exe；请先安装 Node.js。" }
-Set-Content -LiteralPath (Join-Path $hostDir "node-path.txt") -Value $node -Encoding ASCII
+New-Item -ItemType Directory -Path $installDir -Force | Out-Null
+Get-Process -Name "XuNativeHost" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Copy-Item -LiteralPath $exePath -Destination $installedExePath -Force
+Set-Content -LiteralPath (Join-Path $installDir "node-path.txt") -Value $node -Encoding ASCII
+Set-Content -LiteralPath (Join-Path $installDir "project-root.txt") -Value $rootDir -Encoding ASCII
 
 $manifest = [ordered]@{
   name = "com.xuassistant.local"
   description = "XU 精读助手本地服务自动启动器"
-  path = $exePath
+  path = $installedExePath
   type = "stdio"
   allowed_origins = @("chrome-extension://$ExtensionId/")
 }
@@ -51,6 +57,8 @@ foreach ($key in $registryKeys) {
 }
 
 Write-Host "已注册自动启动组件：$manifestPath"
+Write-Host "宿主程序：$installedExePath"
+Write-Host "项目目录：$rootDir"
 Write-Host "允许的扩展来源：chrome-extension://$ExtensionId/"
 Write-Host "Node：$node"
 Write-Host "请回到扩展管理页重新加载“墟 · 精读助手”，然后重新打开 XU 页面。"
